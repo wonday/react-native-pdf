@@ -550,7 +550,7 @@ using namespace facebook::react;
                     for (UIView *subview in self->_pdfView.subviews) {
                         if ([subview isKindOfClass:[UIScrollView class]]) {
                             UIScrollView *scrollView = (UIScrollView *)subview;
-                            [scrollView setContentOffset:CGPointMake(0, 0) animated:NO];
+                            [scrollView setContentOffset:CGPointMake(0, -scrollView.adjustedContentInset.top) animated:NO];
                             break;
                         }
                     }
