@@ -209,7 +209,7 @@ public class PdfView extends PDFView implements OnPageChangeListener,OnLoadCompl
     @Override
     public void onError(Throwable t){
         WritableMap event = Arguments.createMap();
-        if (t.getMessage().contains("Password required or incorrect password")) {
+        if (t.getMessage() != null && t.getMessage().contains("Password required or incorrect password")) {
             event.putString("message", "error|Password required or incorrect password.");
         } else {
             event.putString("message", "error|"+t.getMessage());
@@ -359,8 +359,10 @@ public class PdfView extends PDFView implements OnPageChangeListener,OnLoadCompl
                 Uri uri = Uri.parse(this.path);
                 try {
                     inputStream = contentResolver.openInputStream(uri);
-                } catch (FileNotFoundException e) {
-                    throw new RuntimeException(e.getMessage());
+                } catch (FileNotFoundException | SecurityException e) {
+                    // The file may be gone, or the app may no longer hold the read grant for the uri.
+                    onError(e);
+                    return;
                 }
                 configurator = this.fromStream(inputStream);
             } else {
