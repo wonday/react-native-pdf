@@ -793,37 +793,38 @@ using namespace facebook::react;
     }
 
     CGFloat newScale = scale * self->_fixScaleFactor;
-    CGPoint tapPoint = [recognizer locationInView:self->_pdfView];
-
-    PDFPage *tappedPdfPage = [_pdfView pageForPoint:tapPoint nearest:NO];
-    PDFPage *pageRef;
-    if (tappedPdfPage) {
-        pageRef = tappedPdfPage;
-    }   else {
-        pageRef = self->_pdfView.currentPage;
+    // Keep the tapped spot under the finger: where it is on its page now, so that after the zoom
+    // the view can be scrolled to bring that spot back to the tap.
+    CGPoint tapInView = [recognizer locationInView:self->_pdfView];
+    PDFPage *pageRef = [_pdfView pageForPoint:tapInView nearest:YES] ?: self->_pdfView.currentPage;
+    CGPoint tapOnPage = [self->_pdfView convertPoint:tapInView toPage:pageRef];
+    // The scroll view that zooms what was tapped: the document's, or with paging on, the page's own.
+    UIScrollView *scrollView = nil;
+    for (UIView *view = [self->_pdfView hitTest:tapInView withEvent:nil]; view && view != self->_pdfView; view = view.superview) {
+        if ([view isKindOfClass:[UIScrollView class]]) {
+            scrollView = (UIScrollView *)view;
+            break;
+        }
     }
-    tapPoint = [self->_pdfView convertPoint:tapPoint toPage:pageRef];
-
-    CGRect tempZoomRect = CGRectZero;
-    tempZoomRect.size.width = self->_pdfView.frame.size.width;
-    tempZoomRect.size.height = 1;
-    tempZoomRect.origin = tapPoint;
 
     dispatch_async(dispatch_get_main_queue(), ^{
         [UIView animateWithDuration:0.3 animations:^{
             [self->_pdfView setScaleFactor:newScale];
+            [self->_pdfView layoutIfNeeded];
 
-            [self->_pdfView goToRect:tempZoomRect onPage:pageRef];
-            CGPoint defZoomOrigin = [self->_pdfView convertPoint:tempZoomRect.origin fromPage:pageRef];
-            defZoomOrigin.x = defZoomOrigin.x - self->_pdfView.frame.size.width / 2;
-            defZoomOrigin.y = defZoomOrigin.y - self->_pdfView.frame.size.height / 2;
-            defZoomOrigin = [self->_pdfView convertPoint:defZoomOrigin toPage:pageRef];
-            CGRect defZoomRect =  CGRectOffset(
-                tempZoomRect,
-                defZoomOrigin.x - tempZoomRect.origin.x,
-                defZoomOrigin.y - tempZoomRect.origin.y
-            );
-            [self->_pdfView goToRect:defZoomRect onPage:pageRef];
+            if (scrollView) {
+                CGPoint landed = [self->_pdfView convertPoint:tapOnPage fromPage:pageRef];
+                UIEdgeInsets inset = scrollView.adjustedContentInset;
+                CGSize visible = scrollView.bounds.size;
+                CGSize content = scrollView.contentSize;
+                CGPoint offset = scrollView.contentOffset;
+                offset.x += landed.x - tapInView.x;
+                offset.y += landed.y - tapInView.y;
+                // No further than the content goes, which a spot near an edge would ask for.
+                offset.x = MAX(-inset.left, MIN(offset.x, content.width + inset.right - visible.width));
+                offset.y = MAX(-inset.top, MIN(offset.y, content.height + inset.bottom - visible.height));
+                [scrollView setContentOffset:offset animated:NO];
+            }
 
             [self setNeedsDisplay];
             [self onScaleChanged:Nil];
